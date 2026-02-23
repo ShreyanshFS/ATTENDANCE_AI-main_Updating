@@ -9,7 +9,7 @@
 
 **An AI-Powered Face Recognition Attendance System with Advanced Anti-Spoofing, Real-Time Dashboards, and Automated WhatsApp Alerts**
 
-[Features](#-features) • [Demo](#-demo) • [Installation](#-installation) • [Usage](#-usage) • [Architecture](#-architecture) • [API Documentation](#-api-documentation)
+[Features](#-key-features) • [Installation](#-installation) • [Usage](#-usage-guide) • [Architecture](#-system-architecture) • [API Documentation](#-api-documentation)
 
 </div>
 
@@ -218,8 +218,8 @@ The **Smart Attendance System** is a production-ready, full-stack application th
 ### Step 1: Clone the Repository
 
 ```bash
-git clone https://github.com/yourusername/smart-attendance-system.git
-cd smart-attendance-system
+git clone https://github.com/ShreyanshFS/ATTENDANCE_AI_Running.git
+cd ATTENDANCE_AI_Running
 ```
 
 ### Step 2: Create Virtual Environment
@@ -236,18 +236,27 @@ source venv/bin/activate
 .\venv\Scripts\activate
 ```
 
-### Step 3: Install Python Dependencies
+### Step 3: Install PyTorch & Ultralytics (Required for YOLO)
+
+> ⚠️ This must be done **before** installing other requirements.
 
 ```bash
-# Install all required packages
+# CPU version (recommended for most users)
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+pip install ultralytics
+```
+
+### Step 4: Install Python Dependencies
+
+```bash
 pip install -r requirements.txt
 ```
 
-**Note**: If `dlib` installation fails, ensure CMake and build tools are installed (see Prerequisites).
+> **Note**: If `dlib` installation fails, ensure CMake and build tools are installed (see Prerequisites).
 
-### Step 4: Download Required Models
+### Step 5: Download Required AI Models
 
-Run the setup script to automatically download facial landmark predictor and YOLO model:
+> ⚠️ Large model files (`shape_predictor_68_face_landmarks.dat` and `yolov5n.pt`) are **not included** in this repository due to size limits. Run the setup script to download them automatically:
 
 ```bash
 python setup.py
@@ -259,16 +268,16 @@ This script downloads:
 
 **Manual Download** (if script fails):
 ```bash
-# Facial landmarks
+# Facial landmarks (Linux/macOS)
 wget http://dlib.net/files/shape_predictor_68_face_landmarks.dat.bz2
 bunzip2 shape_predictor_68_face_landmarks.dat.bz2
 
 # YOLO model
 mkdir -p models
-wget https://github.com/ultralytics/yolov5/releases/download/v7.0/yolov5n.pt -O models/yolov5n.pt
+python -c "import urllib.request; urllib.request.urlretrieve('https://github.com/ultralytics/assets/releases/download/v0.0.0/yolov5nu.pt', 'models/yolov5n.pt')"
 ```
 
-### Step 5: Verify Installation
+### Step 6: Verify Installation
 
 ```bash
 python health_check.py
@@ -281,6 +290,8 @@ This script validates:
 - ✅ Database setup
 - ✅ Module imports
 - ✅ Camera access
+
+> **Note**: `Database file` and `.env file` warnings are **normal** — the database is created automatically on first run, and `.env` is optional (only needed for WhatsApp).
 
 ---
 
@@ -387,6 +398,10 @@ Open your browser and navigate to:
 **Admin Account**:
 - Username: `admin`
 - Password: `admin123`
+
+**Student Account** (after enrollment):
+- Username: Student ID
+- Password: `student123`
 
 ⚠️ **Security Warning**: Change the default admin password immediately after first login!
 
@@ -559,12 +574,12 @@ Authorization: Bearer {token}
 ## 📁 Project Structure
 
 ```
-smart-attendance-system/
+ATTENDANCE_AI_Running/
 │
 ├── main.py                      # Application entry point
 ├── config.py                    # Configuration settings
 ├── requirements.txt             # Python dependencies
-├── setup.py                     # Model download script
+├── setup.py                     # Model download script (run this first!)
 ├── health_check.py              # System health validator
 ├── .env                         # Environment variables (create this)
 │
@@ -598,23 +613,18 @@ smart-attendance-system/
 │   │   └── dashboard.js
 │   └── enrollments/             # Stored enrollment photos
 │
-├── models/                      # AI models
+├── models/                      # AI models (auto-downloaded by setup.py)
 │   └── yolov5n.pt              # YOLO phone detector
 │
 ├── test_images/                 # Test dataset for evaluation
-│   ├── student_1/
-│   │   ├── img1.jpg
-│   │   └── img2.jpg
-│   └── student_2/
-│       └── img1.jpg
 │
 ├── evaluate_recognition.py      # Accuracy evaluation
 ├── evaluate_spoofing.py         # Anti-spoof testing
 ├── train_antispoofing.py        # Train custom CNN model
 ├── migrate_database.py          # Database migration script
 │
-├── shape_predictor_68_face_landmarks.dat  # dlib model (download)
-└── attendance.db                # SQLite database (auto-created)
+├── shape_predictor_68_face_landmarks.dat  # dlib model (auto-downloaded)
+└── attendance.db                # SQLite database (auto-created on first run)
 ```
 
 ---
@@ -666,12 +676,22 @@ smart-attendance-system/
 - **Install build tools**:
   - Ubuntu: `sudo apt-get install build-essential`
   - Windows: Install Visual Studio Build Tools
-- **Use pre-built wheel** (Windows):
+- **Use pre-built wheel** (Windows Python 3.10):
   ```bash
   pip install https://github.com/jloh02/dlib/releases/download/v19.22/dlib-19.22.99-cp310-cp310-win_amd64.whl
   ```
 
-#### 2. Camera Not Detected
+#### 2. `torch` or `ultralytics` Not Found
+
+**Problem**: YOLO model fails to load or torch times out during setup
+
+**Solution**:
+```bash
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+pip install ultralytics
+```
+
+#### 3. Camera Not Detected
 
 **Problem**: "Camera access denied" or camera not working
 
@@ -681,7 +701,7 @@ smart-attendance-system/
 - On Linux, add user to video group: `sudo usermod -a -G video $USER`
 - Restart browser after granting permissions
 
-#### 3. Face Not Recognized
+#### 4. Face Not Recognized
 
 **Problem**: System says "Face not recognized" for enrolled student
 
@@ -692,7 +712,7 @@ smart-attendance-system/
 - Re-enroll with better quality images
 - Lower `FACE_MATCH_THRESHOLD` in `config.py` (e.g., from 0.55 to 0.50)
 
-#### 4. WhatsApp Notifications Not Working
+#### 5. WhatsApp Notifications Not Working
 
 **Problem**: No WhatsApp messages received
 
@@ -703,14 +723,15 @@ smart-attendance-system/
 - Verify phone number format: `+<country_code><number>` (e.g., `+919876543210`)
 - Check WhatsApp Business API quota and limits
 
-#### 5. Database Errors
+#### 6. Database Errors
 
 **Problem**: "OperationalError: no such table" or similar
 
 **Solutions**:
 ```bash
 # Delete existing database
-rm attendance.db
+rm attendance.db   # Linux/macOS
+del attendance.db  # Windows
 
 # Restart application (creates fresh database)
 python main.py
@@ -721,14 +742,13 @@ For schema updates:
 python migrate_database.py
 ```
 
-#### 6. Model Files Missing
+#### 7. Model Files Missing
 
 **Problem**: "FileNotFoundError: shape_predictor_68_face_landmarks.dat"
 
 **Solution**:
 ```bash
 python setup.py
-# Or download manually as shown in Installation section
 ```
 
 ---
@@ -742,13 +762,11 @@ python health_check.py
 
 ### Test Face Recognition Accuracy
 ```bash
-# Prepare test dataset (see project structure)
 python evaluate_recognition.py
 ```
 
 ### Test Anti-Spoofing System
 ```bash
-# Prepare test dataset with live/ and spoof/ folders
 python evaluate_spoofing.py --spoof-test-dir ./spoof_testset --recog-test-dir ./test_images
 ```
 
@@ -827,7 +845,6 @@ Contributions are welcome! Please follow these steps:
 
 ---
 
-
 ## 🙏 Acknowledgments
 
 - **dlib**: Face detection and landmarks
@@ -853,3 +870,32 @@ Contributions are welcome! Please follow these steps:
 
 ---
 
+## 📄 License
+
+This project is licensed under the MIT License.
+
+```
+MIT License
+
+Copyright (c) 2026 ShreyanshFS
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+---
