@@ -402,6 +402,116 @@ class AttendanceDashboard {
 
 
   handleRecognitionStatus(data) {
+    const status = data.status;
+    const message = data.message || '';
+
+    if (status === 'clear') {
+      this.showOverlay(null);
+      this.hideChallengeBox();
+      return;
+    }
+
+    if (status === 'waiting_blink') {
+      const challengeLabel = data.challenge_label || message;
+      this.showChallengeBox(data.student_name, challengeLabel, data.challenge);
+      return;
+    }
+
+    if (status === 'verifying') {
+      this.showOverlay('🔄 ' + message, 'info', 2000);
+      this.hideChallengeBox();
+      return;
+    }
+
+    if (status === 'unknown') {
+      this.showOverlay('❓ ' + message, 'warning', 2000);
+      this.hideChallengeBox();
+      return;
+    }
+
+    if (status === 'error') {
+      this.showOverlay('❌ ' + message, 'error', 3000);
+      this.hideChallengeBox();
+      return;
+    }
+
+    if (status === 'already_marked' || status === 'cooldown') {
+      this.showOverlay('ℹ️ ' + message, 'info', 2000);
+      this.hideChallengeBox();
+      return;
+    }
+
+    if (status === 'obstructed') {
+      this.showOverlay('⚠️ ' + message, 'warning', 2000);
+      this.hideChallengeBox();
+      return;
+    }
+  }
+
+  showChallengeBox(studentName, challengeLabel, challengeType) {
+    let box = document.getElementById('challenge-box');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'challenge-box';
+      box.style.cssText = `
+        position: absolute;
+        bottom: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: linear-gradient(135deg, rgba(0,0,0,0.92), rgba(20,20,40,0.95));
+        border: 2px solid #00E0F0;
+        border-radius: 16px;
+        padding: 18px 32px;
+        text-align: center;
+        z-index: 999;
+        box-shadow: 0 0 30px rgba(0,224,240,0.4);
+        min-width: 300px;
+        animation: challengePulse 1s ease-in-out infinite alternate;
+      `;
+
+      const style = document.createElement('style');
+      style.innerHTML = `
+        @keyframes challengePulse {
+          from { box-shadow: 0 0 20px rgba(0,224,240,0.3); border-color: #00E0F0; }
+          to   { box-shadow: 0 0 40px rgba(0,224,240,0.8); border-color: #00ffff; }
+        }
+      `;
+      document.head.appendChild(style);
+
+      const liveFeedContainer = document.querySelector('.live-feed-container') || document.querySelector('.camera-section') || document.body;
+      liveFeedContainer.style.position = 'relative';
+      liveFeedContainer.appendChild(box);
+    }
+
+    const icons = {
+      'blink': '👁️',
+      'look_left': '👈',
+      'look_right': '👉',
+      'look_up': '☝️',
+      'open_mouth': '😮',
+      'nod': '🔽',
+    };
+
+    const icon = icons[challengeType] || '🎯';
+
+    box.innerHTML = `
+      <div style="font-size:0.85rem; color:#aaa; margin-bottom:4px;">
+        👤 ${studentName || 'Student detected'}
+      </div>
+      <div style="font-size:2.5rem; margin: 6px 0;">${icon}</div>
+      <div style="font-size:1.2rem; font-weight:700; color:#00E0F0; letter-spacing:1px;">
+        ${challengeLabel}
+      </div>
+      <div style="font-size:0.75rem; color:#888; margin-top:6px;">Complete the task to mark attendance</div>
+    `;
+
+    box.style.display = 'block';
+  }
+
+  hideChallengeBox() {
+    const box = document.getElementById('challenge-box');
+    if (box) box.style.display = 'none';
+  }
     const now = Date.now();
     
     if (now - this.lastNotificationTime < this.notificationDebounce && 
@@ -716,6 +826,7 @@ class AttendanceDashboard {
 
   handleAttendanceUpdate(data) {
     playSuccessSound();
+    this.hideChallengeBox();
     this.showOverlay(`✅ ${data.student_name} Marked!`, "success", 3000);
     this.showNotification(
       `${data.student_name} marked present! (+${data.points} points)`,

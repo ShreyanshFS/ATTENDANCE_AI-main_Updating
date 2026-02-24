@@ -387,3 +387,137 @@ class LivenessDetector:
         self.eyes_closed_frames = 0
         self.blink_in_progress = False
         self.last_blink_time = 0
+
+    # ============================================================
+    # CHALLENGE TASK DETECTION METHODS
+    # ============================================================
+
+    def detect_look_left(self, frame):
+        """Detect if person is looking left (yaw > +20 degrees)"""
+        try:
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            faces = self.detector(gray)
+            if not faces:
+                return False, "No face detected"
+            face = faces[0]
+            if self.predictor is None:
+                return False, "Predictor not loaded"
+            landmarks = self.predictor(gray, face)
+            lm = np.array([(p.x, p.y) for p in landmarks.parts()])
+            _, yaw, _ = self.estimate_head_pose(lm, frame.shape)
+            # Looking left = positive yaw
+            success = yaw > 20
+            return success, f"Yaw: {yaw:.1f}"
+        except Exception as e:
+            return False, str(e)
+
+    def detect_look_right(self, frame):
+        """Detect if person is looking right (yaw < -20 degrees)"""
+        try:
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            faces = self.detector(gray)
+            if not faces:
+                return False, "No face detected"
+            face = faces[0]
+            if self.predictor is None:
+                return False, "Predictor not loaded"
+            landmarks = self.predictor(gray, face)
+            lm = np.array([(p.x, p.y) for p in landmarks.parts()])
+            _, yaw, _ = self.estimate_head_pose(lm, frame.shape)
+            # Looking right = negative yaw
+            success = yaw < -20
+            return success, f"Yaw: {yaw:.1f}"
+        except Exception as e:
+            return False, str(e)
+
+    def detect_look_up(self, frame):
+        """Detect if person is looking up (pitch < -15 degrees)"""
+        try:
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            faces = self.detector(gray)
+            if not faces:
+                return False, "No face detected"
+            face = faces[0]
+            if self.predictor is None:
+                return False, "Predictor not loaded"
+            landmarks = self.predictor(gray, face)
+            lm = np.array([(p.x, p.y) for p in landmarks.parts()])
+            pitch, _, _ = self.estimate_head_pose(lm, frame.shape)
+            success = pitch < -15
+            return success, f"Pitch: {pitch:.1f}"
+        except Exception as e:
+            return False, str(e)
+
+    def detect_open_mouth(self, frame):
+        """Detect if person has opened mouth using lip distance ratio"""
+        try:
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            faces = self.detector(gray)
+            if not faces:
+                return False, "No face detected"
+            face = faces[0]
+            if self.predictor is None:
+                return False, "Predictor not loaded"
+            landmarks = self.predictor(gray, face)
+            lm = np.array([(p.x, p.y) for p in landmarks.parts()])
+
+            # Mouth landmarks: top=51, bottom=57, left=48, right=54
+            top_lip = lm[51]
+            bottom_lip = lm[57]
+            left_mouth = lm[48]
+            right_mouth = lm[54]
+
+            mouth_open = dist.euclidean(top_lip, bottom_lip)
+            mouth_width = dist.euclidean(left_mouth, right_mouth)
+
+            # Ratio: open/width
+            ratio = mouth_open / (mouth_width + 1e-6)
+            success = ratio > 0.35
+            return success, f"Mouth ratio: {ratio:.2f}"
+        except Exception as e:
+            return False, str(e)
+
+    def detect_nod(self, frame):
+        """Detect nodding by checking pitch movement - simplified as look-down"""
+        try:
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            faces = self.detector(gray)
+            if not faces:
+                return False, "No face detected"
+            face = faces[0]
+            if self.predictor is None:
+                return False, "Predictor not loaded"
+            landmarks = self.predictor(gray, face)
+            lm = np.array([(p.x, p.y) for p in landmarks.parts()])
+            pitch, _, _ = self.estimate_head_pose(lm, frame.shape)
+            # Nodding down = positive pitch
+            success = pitch > 15
+            return success, f"Pitch: {pitch:.1f}"
+        except Exception as e:
+            return False, str(e)
+
+    def detect_challenge(self, frame, challenge_type):
+        """
+        Unified challenge detector.
+        challenge_type: 'blink', 'look_left', 'look_right', 'look_up', 'open_mouth', 'nod'
+        Returns: (success: bool, detail: str)
+        """
+        if challenge_type == 'blink':
+            blink_detected, ear, details = self.detect_blink_mediapipe(frame)
+            if 'error' in details:
+                # fallback
+                score = self._dlib_blink_fallback(frame)
+                return score >= 1.0, f"EAR fallback"
+            return blink_detected, f"EAR: {ear:.3f}"
+        elif challenge_type == 'look_left':
+            return self.detect_look_left(frame)
+        elif challenge_type == 'look_right':
+            return self.detect_look_right(frame)
+        elif challenge_type == 'look_up':
+            return self.detect_look_up(frame)
+        elif challenge_type == 'open_mouth':
+            return self.detect_open_mouth(frame)
+        elif challenge_type == 'nod':
+            return self.detect_nod(frame)
+        else:
+            return False, f"Unknown challenge: {challenge_type}"

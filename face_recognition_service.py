@@ -57,6 +57,21 @@ class FaceRecognitionService:
         self.consecutive_frames_with_face = 0
         self.required_consecutive_frames = 3
 
+        # Challenge task system
+        import random
+        self._random = random
+        self.CHALLENGES = ['blink', 'look_left', 'look_right', 'open_mouth', 'nod']
+        self.CHALLENGE_LABELS = {
+            'blink': '👁️ Please BLINK',
+            'look_left': '👈 Look LEFT',
+            'look_right': '👉 Look RIGHT',
+            'open_mouth': '😮 Open your MOUTH',
+            'nod': '🔽 NOD your head down',
+        }
+        self.current_challenge = None
+        self.challenge_started = None
+        self.challenge_timeout = 12  # seconds per challenge
+
     def _ensure_loaded(self):
         """Lazy loading of face encodings"""
         if not self.loaded:
@@ -256,59 +271,58 @@ class FaceRecognitionService:
             # Track consecutive frames
             self.consecutive_frames_with_face += 1
             
-            # STEP 1: Show "Please Blink" message
-            if self.blink_wait_started is None:
-                self.blink_wait_started = time.time()
-                logger.info(f"⏳ Waiting for blink from {student_name}")
-                result = ('waiting_blink', f'👤 {student_name} - Please BLINK', {
-                    'student_name': student_name,
-                    'student_id': student_id
-                })
+            # STEP 1: Assign a random challenge if none active
+            if self.current_challenge is None:
+                self.current_challenge = self._random.choice(self.CHALLENGES)
+                self.challenge_started = time.time()
+                logger.info(f"🎯 Challenge assigned to {student_name}: {self.current_challenge}")
+
+            challenge = self.current_challenge
+            challenge_label = self.CHALLENGE_LABELS.get(challenge, challenge)
+
+            # Check challenge timeout
+            if time.time() - self.challenge_started > self.challenge_timeout:
+                logger.warning(f"⏱️ Challenge timeout for {student_name}")
+                self.current_challenge = None
+                self.challenge_started = None
+                result = ('error', '⏱️ Timeout! Please try again', {})
                 self.last_state_result = result
                 return result
-            
-            # Check if blink wait timed out
-            if time.time() - self.blink_wait_started > self.blink_wait_timeout:
-                logger.warning(f"⏱️ Blink timeout for {student_name}")
-                self.blink_wait_started = None
-                result = ('error', '⏱️ Timeout - Please try again and blink', {})
-                self.last_state_result = result
-                return result
-            
-            # STEP 2: Run liveness detection - FIXED: Use correct method name
+
+            # STEP 2: Run challenge detection
             try:
-                is_live, liveness_conf, liveness_details = self.liveness_detector.comprehensive_liveness_check(frame)
-                
-                blink_detected = liveness_details.get('blink_detected', False)
-                blink_score = liveness_details.get('scores', {}).get('blink', 0.0)
-                
-                logger.info(f"📊 Liveness: is_live={is_live}, conf={liveness_conf:.2f}, blink={blink_detected}")
-                
-                # Keep showing "Please Blink" until blink detected
-                if not blink_detected:
-                    result = ('waiting_blink', f'👤 {student_name} - Please BLINK', {
+                challenge_passed, challenge_detail = self.liveness_detector.detect_challenge(frame, challenge)
+                logger.info(f"🎯 Challenge [{challenge}] for {student_name}: passed={challenge_passed}, {challenge_detail}")
+
+                if not challenge_passed:
+                    result = ('waiting_blink', f'👤 {student_name} — {challenge_label}', {
                         'student_name': student_name,
                         'student_id': student_id,
-                        'blink_score': blink_score
+                        'challenge': challenge,
+                        'challenge_label': challenge_label
                     })
                     self.last_state_result = result
                     return result
-                
-                # Blink detected! Now check overall liveness
-                if not is_live or liveness_conf < 0.5:
-                    logger.warning(f"❌ Liveness failed: conf={liveness_conf:.2f}")
-                    self.blink_wait_started = None
+
+                # Challenge passed! Also verify basic liveness
+                is_live, liveness_conf, liveness_details = self.liveness_detector.comprehensive_liveness_check(frame)
+                logger.info(f"✅ Challenge passed! Liveness conf={liveness_conf:.2f}")
+
+                if not is_live or liveness_conf < 0.4:
+                    logger.warning(f"❌ Liveness failed after challenge: conf={liveness_conf:.2f}")
+                    self.current_challenge = None
+                    self.challenge_started = None
                     result = ('error', '❌ Liveness verification failed', {})
                     self.last_state_result = result
                     return result
-                
-                logger.info(f"✅ Liveness passed for {student_name}")
-                
+
+                logger.info(f"✅ Challenge & liveness passed for {student_name}")
+
             except Exception as e:
-                logger.error(f"❌ Liveness error: {e}")
+                logger.error(f"❌ Challenge detection error: {e}")
                 import traceback
                 traceback.print_exc()
-                result = ('error', 'Liveness system error', {})
+                result = ('error', 'Challenge system error', {})
                 self.last_state_result = result
                 return result
             
@@ -370,6 +384,8 @@ class FaceRecognitionService:
             # VERIFIED!
             self.blink_wait_started = None
             self.consecutive_frames_with_face = 0
+            self.current_challenge = None
+            self.challenge_started = None
             
             result = ('verified', None, {
                 'student_id': student_id,

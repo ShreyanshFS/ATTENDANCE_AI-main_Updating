@@ -296,6 +296,8 @@ def handle_process_frame(data):
         if result['status'] == 'attendance_marked':
             for attendance_result in result['results']:
                 emit('attendance_update', attendance_result)
+        elif result['status'] == 'waiting_blink':
+            emit('recognition_status', result)
         elif result['status'] in ['verifying', 'unknown', 'already_marked', 'cooldown', 'error', 'obstructed']:
             emit('recognition_status', result)
         elif result['status'] == 'clear':
